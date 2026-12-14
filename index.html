@@ -1,0 +1,1661 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>厚度的赌注 · 容错实验台</title>
+<meta name="description" content="拖动贝片厚度或漆层层数，实时看一件漆器的赌注被切成几份、风险落在什么单位、修复代价多大。">
+<meta property="og:title" content="厚度的赌注 · 容错实验台">
+<meta property="og:description" content="螺钿把赌注拆成一千次小赌，雕漆把赌注押在一刀上。拖动滑块，看风险落在哪个单位上。">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314100e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23b8432f'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#131010; --bg-2:#181312; --panel:#1d1816; --panel-2:#221b18;
+  --ink:#efe6d7; --ink-2:#cfc2b1; --muted:#9c8e7f; --faint:#71655a;
+  --line:rgba(239,230,215,.13); --line-2:rgba(239,230,215,.06);
+  --red:#b8432f; --red-2:#df6542; --gold:#c3a06a; --jade:#8fb3a5;
+  --display:"Songti SC","STSong","Source Han Serif SC","Noto Serif SC","SimSun",serif;
+  --ui:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;
+  --mono:"SFMono-Regular","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:
+    radial-gradient(900px 500px at 78% -8%, rgba(184,67,47,.10), transparent 60%),
+    radial-gradient(700px 420px at 10% 12%, rgba(195,160,106,.05), transparent 65%),
+    var(--bg);
+  color:var(--ink); font-family:var(--ui); font-size:14px; line-height:1.7;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+body::after{
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:1; opacity:.035;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+::selection{background:rgba(184,67,47,.45); color:#fff4e8}
+.page{max-width:1440px; margin:0 auto; padding:0 32px 26px; position:relative; z-index:2}
+a{color:inherit}
+button{font:inherit; color:inherit}
+
+/* ——— masthead ——— */
+.masthead{display:flex; justify-content:space-between; align-items:flex-end; gap:44px; padding:32px 0 20px; border-bottom:1px solid var(--line)}
+.kicker{margin:0; font-size:10.5px; letter-spacing:.24em; color:var(--faint); text-transform:uppercase}
+h1{font-family:var(--display); font-weight:500; font-size:clamp(40px,5.2vw,68px); line-height:1; letter-spacing:.06em; margin:10px 0 12px; color:#f4ebdc}
+.dek{margin:0; max-width:700px; font-size:14px; line-height:1.9; color:var(--ink-2); letter-spacing:.01em}
+.mh-note{margin:0; max-width:300px; padding-left:18px; border-left:1px solid var(--line); font-size:11.5px; line-height:1.95; color:var(--muted)}
+.mh-note b{display:block; color:var(--gold); font-weight:400; letter-spacing:.1em; margin-bottom:6px}
+
+/* ——— modes ——— */
+.modes{display:grid; grid-template-columns:repeat(3,1fr); margin-top:16px; border:1px solid var(--line); background:rgba(29,24,22,.55)}
+.mode{position:relative; text-align:left; padding:12px 16px 13px; border:0; border-right:1px solid var(--line); background:transparent; color:var(--muted); cursor:pointer; transition:background .2s,color .2s}
+.mode:last-child{border-right:0}
+.mode:hover{background:rgba(239,230,215,.03); color:var(--ink-2)}
+.mode .num{font-family:var(--mono); font-size:9.5px; letter-spacing:.22em; color:var(--faint); display:block}
+.mode .name{display:block; margin-top:5px; font-family:var(--display); font-size:17px; letter-spacing:.06em; color:var(--ink-2)}
+.mode .sub{display:block; margin-top:3px; font-size:10.5px; letter-spacing:.02em; color:var(--faint)}
+.mode[aria-selected="true"]{background:linear-gradient(180deg,rgba(184,67,47,.17),rgba(184,67,47,.03)); color:var(--ink)}
+.mode[aria-selected="true"]::before{content:""; position:absolute; left:-1px; right:-1px; top:-1px; height:2px; background:var(--red-2)}
+.mode[aria-selected="true"] .name{color:#f6ecdc}
+.mode[aria-selected="true"] .num{color:var(--red-2)}
+.mode:focus-visible{outline:1px solid var(--gold); outline-offset:-2px}
+
+/* ——— bench ——— */
+.bench{display:grid; grid-template-columns:300px minmax(0,1fr) 318px; gap:18px; margin-top:14px; align-items:start}
+.panel{border:1px solid var(--line); background:linear-gradient(180deg,rgba(33,27,24,.9),rgba(23,19,17,.94)); position:relative}
+.controls,.readouts{padding:16px}
+.stage{padding:15px 15px 13px; display:flex; flex-direction:column}
+.panel-head{display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding-bottom:11px; border-bottom:1px solid var(--line); font-size:10px; letter-spacing:.18em; color:var(--faint)}
+.panel-head span:last-child{color:var(--faint); letter-spacing:.04em; font-family:var(--mono); font-size:9.5px}
+
+.field{margin-top:14px}
+.f-top{display:flex; justify-content:space-between; align-items:baseline; gap:10px}
+.f-top label,.f-label{font-size:12.5px; color:var(--ink-2); letter-spacing:.04em}
+output{font-family:var(--mono); font-size:12px; color:var(--gold); font-variant-numeric:tabular-nums; white-space:nowrap}
+.range-wrap{position:relative; margin-top:8px; height:22px; display:flex; align-items:center}
+.band{position:absolute; top:50%; height:4px; transform:translateY(-50%); background:rgba(195,160,106,.28); border-left:1px solid rgba(195,160,106,.7); border-right:1px solid rgba(195,160,106,.7); pointer-events:none; z-index:1}
+input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:22px; margin:0; background:transparent; cursor:ew-resize; position:relative; z-index:2}
+input[type=range]:focus{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(195,160,106,.35)}
+input[type=range]::-webkit-slider-runnable-track{height:1px; background:linear-gradient(to right,var(--gold) 0 var(--p,0%),rgba(239,230,215,.17) var(--p,0%) 100%)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:11px; height:11px; margin-top:-5px; border-radius:50%; background:#f1e6d4; border:1px solid #2a1c17; box-shadow:0 0 0 3px rgba(195,160,106,.16)}
+input[type=range]::-moz-range-track{height:1px; background:rgba(239,230,215,.17)}
+input[type=range]::-moz-range-progress{height:1px; background:var(--gold)}
+input[type=range]::-moz-range-thumb{width:11px; height:11px; border-radius:50%; background:#f1e6d4; border:1px solid #2a1c17}
+.f-scale{display:flex; justify-content:space-between; margin-top:5px; font-family:var(--mono); font-size:9.5px; color:var(--faint)}
+.f-note{margin:7px 0 0; font-size:11px; line-height:1.7; color:var(--faint); min-height:36px}
+.f-note.warn{color:#d98a6c}
+.toggle-field .f-top{align-items:center}
+.switch{width:38px; height:20px; padding:0; border-radius:20px; border:1px solid var(--line); background:rgba(0,0,0,.28); position:relative; cursor:pointer; transition:background .2s,border-color .2s}
+.switch i{position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%; background:var(--muted); transition:left .2s,background .2s}
+.switch[aria-checked="true"]{background:rgba(184,67,47,.32); border-color:rgba(223,101,66,.45)}
+.switch[aria-checked="true"] i{left:20px; background:var(--red-2)}
+
+.presets{display:flex; flex-wrap:wrap; gap:6px; margin-top:16px; padding-top:13px; border-top:1px solid var(--line)}
+.chip{font-size:10.5px; letter-spacing:.02em; color:var(--muted); border:1px solid var(--line); background:transparent; padding:5px 8px; cursor:pointer; transition:.18s}
+.chip:hover{color:var(--ink); border-color:rgba(195,160,106,.6); background:rgba(195,160,106,.06)}
+.ctrl-foot{margin:12px 0 0; font-size:10.5px; line-height:1.7; color:var(--faint)}
+
+/* ——— stage ——— */
+.stage-head{display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:9px; font-size:10px; letter-spacing:.16em; color:var(--faint)}
+.stage-head span:last-child{font-family:var(--mono); font-size:9.5px; letter-spacing:.03em; color:var(--faint)}
+.canvas-wrap{position:relative; width:100%; aspect-ratio:5/4; min-height:390px; background:#15100e; border:1px solid var(--line-2); overflow:hidden}
+canvas{display:block; width:100%; height:100%}
+.sheen{position:absolute; inset:0; pointer-events:none; background:radial-gradient(300px circle at var(--mx,50%) var(--my,40%),rgba(214,240,242,.10),transparent 62%); mix-blend-mode:screen}
+.caption{margin:11px 0 0; min-height:42px; font-size:12px; line-height:1.8; color:var(--muted)}
+.stage-actions{display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-top:11px; padding-top:11px; border-top:1px solid var(--line-2)}
+.btn{border:1px solid #7d2c1e; background:linear-gradient(180deg,#bb4a34,#9c3524); color:#fbf1e3; padding:9px 14px; font-family:var(--display); font-size:13.5px; letter-spacing:.08em; cursor:pointer; transition:.18s}
+.btn:hover{background:linear-gradient(180deg,#cc5740,#a93c29)}
+.btn:active{transform:translateY(1px)}
+.btn.ghost{background:transparent; border-color:var(--line); color:var(--muted); font-family:var(--ui); font-size:11px; letter-spacing:.04em; padding:7px 10px}
+.btn.ghost:hover{color:var(--ink); border-color:rgba(195,160,106,.5); background:transparent}
+.btn:focus-visible,.chip:focus-visible,.copy-btn:focus-visible{outline:1px solid var(--gold); outline-offset:2px}
+.ledger-total{margin-left:auto; font-family:var(--mono); font-size:10px; color:var(--faint); white-space:nowrap}
+
+.log{list-style:none; margin:10px 0 0; padding:0; max-height:118px; overflow:auto; scrollbar-width:thin}
+.log li{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 14px; padding:7px 0; border-bottom:1px solid var(--line-2); font-size:11.5px; line-height:1.6}
+.log .lt{color:var(--ink-2); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.log .ld{grid-column:1; color:var(--faint); font-size:10.5px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.log .lc{grid-row:1/3; align-self:center; font-family:var(--mono); font-size:10px; color:var(--gold); white-space:nowrap}
+.log-empty{color:var(--faint); font-size:11px; padding:8px 0}
+
+/* ——— readouts ——— */
+.metric{padding:16px 0 15px; border-top:1px solid var(--line)}
+.metric:first-child{border-top:0; padding-top:2px}
+.m-label{margin:0; font-family:var(--mono); font-size:9.5px; letter-spacing:.16em; color:var(--faint)}
+.m-value{margin:8px 0 5px; font-family:var(--display); font-size:clamp(30px,2.7vw,39px); line-height:1.1; letter-spacing:.01em; color:#f5ecdc; font-variant-numeric:tabular-nums}
+.m-value .u{margin-left:6px; font-family:var(--ui); font-size:11.5px; letter-spacing:.1em; color:var(--muted)}
+.m-sub{margin:0; font-size:11.5px; line-height:1.8; color:var(--muted)}
+.twist{margin-top:16px; padding:12px 14px; border-left:2px solid var(--red); background:rgba(184,67,47,.06)}
+.tw-label{margin:0 0 5px; font-family:var(--mono); font-size:9px; letter-spacing:.2em; color:var(--red-2)}
+.twist p{margin:0; font-size:11.5px; line-height:1.85; color:var(--ink-2)}
+.meter{margin-top:15px; padding-top:13px; border-top:1px solid var(--line)}
+.meter-top{display:flex; justify-content:space-between; gap:10px; font-size:10.5px; letter-spacing:.04em; color:var(--muted)}
+.meter-top span:last-child{font-family:var(--mono); color:var(--gold)}
+.meter-bar{position:relative; height:3px; margin-top:8px; background:rgba(239,230,215,.1); overflow:hidden}
+.meter-bar i{position:absolute; inset:0 auto 0 0; width:0; background:linear-gradient(90deg,var(--jade),var(--gold),var(--red-2)); transition:width .25s ease}
+.meter-cap{margin:6px 0 0; display:flex; justify-content:space-between; font-size:9.5px; color:var(--faint); letter-spacing:.03em}
+
+/* ——— thesis ——— */
+.thesis{position:relative; margin:66px 0 0; padding:46px 0 42px; border-top:1px solid var(--line); border-bottom:1px solid var(--line)}
+.thesis::before{content:"“"; position:absolute; left:-8px; top:8px; font-family:Georgia,serif; font-size:120px; line-height:1; color:rgba(184,67,47,.2); pointer-events:none}
+.thesis p{position:relative; margin:0; max-width:1040px; font-family:var(--display); font-size:clamp(21px,2.5vw,32px); line-height:1.78; letter-spacing:.045em; color:#f2e8d9}
+.thesis cite{display:block; margin-top:15px; font-style:normal; font-family:var(--ui); font-size:10.5px; letter-spacing:.2em; color:var(--faint)}
+
+/* ——— compare ——— */
+.compare{margin-top:52px}
+.sec-head{display:flex; justify-content:space-between; align-items:baseline; gap:20px; padding-bottom:12px; border-bottom:1px solid var(--line)}
+h2{margin:0; font-family:var(--display); font-size:21px; font-weight:500; letter-spacing:.08em; color:var(--ink)}
+.sec-note{margin:0; font-size:10.5px; color:var(--faint); letter-spacing:.03em; text-align:right}
+table{width:100%; border-collapse:collapse}
+thead th{padding:11px 13px; border-bottom:1px solid var(--line); font-size:9.5px; font-weight:400; letter-spacing:.16em; color:var(--faint); text-align:left}
+thead th:first-child{width:17%}
+tbody th{padding:12px 13px; border-bottom:1px solid var(--line-2); font-size:11.5px; font-weight:400; letter-spacing:.04em; color:var(--muted); text-align:left; white-space:nowrap}
+tbody td{padding:12px 13px; border-bottom:1px solid var(--line-2); font-size:12.5px; line-height:1.65; color:var(--ink-2); font-variant-numeric:tabular-nums; vertical-align:top}
+tbody td .small{display:block; margin-top:2px; font-size:10.5px; color:var(--faint); line-height:1.55}
+th.active{background:rgba(184,67,47,.07); color:var(--ink)}
+td.active{background:rgba(184,67,47,.045); color:var(--ink)}
+.table-note{margin:10px 0 0; font-size:10.5px; color:var(--faint)}
+
+/* ——— notes ——— */
+.notes{margin-top:54px; border-top:1px solid var(--line)}
+details{border-bottom:1px solid var(--line)}
+summary{display:flex; justify-content:space-between; align-items:center; gap:16px; padding:15px 0; font-size:12.5px; letter-spacing:.05em; color:var(--ink-2); cursor:pointer; list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"＋"; color:var(--gold); font-family:var(--mono); font-size:13px}
+details[open] summary::after{content:"－"}
+.notes-body{display:grid; grid-template-columns:1.15fr .85fr; gap:36px; padding:2px 0 26px}
+.notes-body h3{margin:0 0 9px; font-size:9.5px; font-weight:400; letter-spacing:.18em; color:var(--faint)}
+.notes-body p,.notes-body li{margin:0 0 7px; font-size:11.5px; line-height:1.85; color:var(--muted)}
+.notes-body ul{margin:0; padding-left:15px}
+.notes-body code{font-family:var(--mono); font-size:10.5px; color:var(--ink-2); background:rgba(239,230,215,.05); padding:1px 4px}
+.notes-body .hang{margin-top:18px}
+.foot{display:flex; justify-content:space-between; align-items:center; gap:20px; padding:22px 0 8px; font-size:10.5px; color:var(--faint); letter-spacing:.04em}
+.foot-r{display:flex; align-items:center; gap:14px}
+.copy-btn{padding:5px 9px; border:1px solid var(--line); background:transparent; color:var(--muted); font-size:10.5px; letter-spacing:.04em; cursor:pointer}
+.copy-btn:hover{color:var(--ink); border-color:rgba(195,160,106,.5)}
+
+#toast{position:fixed; left:50%; bottom:26px; z-index:30; transform:translate(-50%,10px); opacity:0; pointer-events:none; background:#2b211d; border:1px solid var(--line); color:var(--ink); padding:8px 13px; font-size:11.5px; letter-spacing:.04em; transition:opacity .22s,transform .22s}
+#toast.on{opacity:1; transform:translate(-50%,0)}
+
+@keyframes rise{from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none}}
+.masthead,.modes,.bench{animation:rise .55s ease both}
+.modes{animation-delay:.05s}
+.bench{animation-delay:.1s}
+
+@media (max-width:1180px){
+  .bench{grid-template-columns:270px minmax(0,1fr)}
+  .readouts{grid-column:1/-1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 28px}
+  .readouts .metric:nth-child(1){border-top:0}
+  .readouts .metric{border-top:1px solid var(--line)}
+  .readouts .twist{grid-column:1/-1}
+  .readouts .meter{grid-column:1/-1}
+}
+@media (max-width:900px){
+  .page{padding:0 18px 22px}
+  .masthead{display:block; padding-top:32px}
+  .mh-note{max-width:none; margin-top:20px; border-left:0; border-top:1px solid var(--line); padding:14px 0 0}
+  .modes{grid-template-columns:1fr}
+  .mode{border-right:0; border-bottom:1px solid var(--line)}
+  .mode:last-child{border-bottom:0}
+  .bench{grid-template-columns:1fr}
+  .readouts{display:block}
+  .notes-body{grid-template-columns:1fr; gap:22px}
+  .thesis{margin-top:46px; padding:34px 0}
+  .thesis::before{font-size:84px}
+  .canvas-wrap{aspect-ratio:4/3; min-height:340px}
+  .sec-head{display:block}
+  .sec-note{text-align:left; margin-top:6px}
+  .foot{display:block; line-height:2}
+  .foot-r{margin-top:8px; justify-content:flex-start}
+}
+@media (max-width:560px){
+  h1{font-size:40px}
+  .dek{font-size:13px}
+  .readouts{padding:14px}
+  .controls{padding:14px}
+  .stage{padding:12px}
+  .canvas-wrap{min-height:300px}
+  thead th:first-child{width:26%}
+  tbody th,tbody td,thead th{padding:10px 8px}
+  tbody td{font-size:11.5px}
+  .btn{padding:8px 11px; font-size:12.5px}
+  .ledger-total{width:100%; margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important; transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="masthead">
+  <div>
+    <p class="kicker">非遗传承与中国漆艺 · 交互附件</p>
+    <h1>厚度的赌注</h1>
+    <p class="dek">螺钿把赌注拆成一千次小赌，雕漆把赌注押在一刀上。拖动厚度与层数，看一件器物的风险被放在哪里、失败之后还剩下什么可以处理。</p>
+  </div>
+  <p class="mh-note"><b>怎么玩</b>拖滑块，落下一次失误。三件事实时变化：赌注被切成几份 · 风险落在什么单位 · 修复代价多大。</p>
+</header>
+
+<nav class="modes" role="tablist" aria-label="选择工艺">
+  <button class="mode" role="tab" data-mode="shell" aria-selected="true">
+    <span class="num">01 / 分布式</span>
+    <span class="name">螺钿 · 点螺</span>
+    <span class="sub">贝片越薄，赌注切得越碎</span>
+  </button>
+  <button class="mode" role="tab" data-mode="carve" aria-selected="false">
+    <span class="num">02 / 集中式</span>
+    <span class="name">雕漆 · 剔红</span>
+    <span class="sub">漆层越厚，赌注压得越集中</span>
+  </button>
+  <button class="mode" role="tab" data-mode="ledger" aria-selected="false">
+    <span class="num">03 / 转译</span>
+    <span class="name">年轮漆 · 层序账本</span>
+    <span class="sub">让层承担记录，打磨变成读取</span>
+  </button>
+</nav>
+
+<main class="bench">
+  <aside class="panel controls" aria-label="参数">
+    <div class="panel-head"><span>参数</span><span id="ctrl-mode">SHELL INLAY</span></div>
+    <div id="controls"></div>
+    <div class="presets" id="presets"></div>
+    <p class="ctrl-foot" id="ctrl-foot"></p>
+  </aside>
+
+  <section class="panel stage" aria-label="可视化">
+    <div class="stage-head"><span id="stage-kicker">俯视 · 贝片拼合</span><span id="stage-scale">—</span></div>
+    <div class="canvas-wrap" id="canvas-wrap">
+      <canvas id="stage" role="img" aria-label="贝片局部拼合与嵌片剖面示意"></canvas>
+      <div class="sheen" id="sheen"></div>
+    </div>
+    <p class="caption" id="caption"></p>
+    <div class="stage-actions">
+      <button class="btn" id="fail-btn">落下一次失误</button>
+      <button class="btn ghost" id="reset-btn">清空账本</button>
+      <span class="ledger-total" id="ledger-total"></span>
+    </div>
+    <ul class="log" id="log"></ul>
+  </section>
+
+  <aside class="panel readouts" aria-label="读数" aria-live="polite">
+    <article class="metric">
+      <p class="m-label">01 / 赌注被切成几份</p>
+      <p class="m-value"><span id="m1">—</span><span class="u" id="m1u"></span></p>
+      <p class="m-sub" id="m1s"></p>
+    </article>
+    <article class="metric">
+      <p class="m-label">02 / 风险落在什么单位</p>
+      <p class="m-value"><span id="m2">—</span><span class="u" id="m2u"></span></p>
+      <p class="m-sub" id="m2s"></p>
+    </article>
+    <article class="metric">
+      <p class="m-label">03 / 修复代价</p>
+      <p class="m-value"><span id="m3">—</span><span class="u" id="m3u"></span></p>
+      <p class="m-sub" id="m3s"></p>
+    </article>
+    <div class="twist">
+      <p class="tw-label">兑现点</p>
+      <p id="twist"></p>
+    </div>
+    <div class="meter">
+      <div class="meter-top"><span id="meter-label">修复可见度</span><span id="meter-val">—</span></div>
+      <div class="meter-bar"><i id="meter-fill"></i></div>
+      <p class="meter-cap"><span id="meter-lo">藏得住</span><span id="meter-hi">一眼可见</span></p>
+    </div>
+  </aside>
+</main>
+
+<blockquote class="thesis">
+  <p>两种工艺都在赌，只是螺钿把赌注拆成了一千次小赌，雕漆把赌注押在了一刀上。</p>
+  <cite>《厚度的赌注》</cite>
+</blockquote>
+
+<section class="compare">
+  <div class="sec-head">
+    <h2>两种赌法，一张对照</h2>
+    <p class="sec-note">数值随上方参数实时变化 · 文献值随文标注</p>
+  </div>
+  <table id="compare-table">
+    <thead>
+      <tr>
+        <th scope="col">比较维度</th>
+        <th scope="col" data-col="shell">螺钿 · 点螺</th>
+        <th scope="col" data-col="carve">雕漆 · 剔红</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><th scope="row">厚度对象</th><td data-col="shell" id="c-shell-t">—</td><td data-col="carve" id="c-carve-t">—</td></tr>
+      <tr><th scope="row">赌注被切成几份</th><td data-col="shell" id="c-shell-n">—</td><td data-col="carve" id="c-carve-n">—</td></tr>
+      <tr><th scope="row">失误落在</th><td data-col="shell" id="c-shell-w">—</td><td data-col="carve" id="c-carve-w">—</td></tr>
+      <tr><th scope="row">修复单位</th><td data-col="shell" id="c-shell-u">—</td><td data-col="carve" id="c-carve-u">—</td></tr>
+      <tr><th scope="row">一次修复</th><td data-col="shell" id="c-shell-r">—</td><td data-col="carve" id="c-carve-r">—</td></tr>
+      <tr><th scope="row">修复可见度</th><td data-col="shell" id="c-shell-v">—</td><td data-col="carve" id="c-carve-v">—</td></tr>
+    </tbody>
+  </table>
+  <p class="table-note">“修复可见度”0 表示藏得住，1 表示一眼可见。可见度低不等于容易修，只表示痕迹更容易被藏进画面。</p>
+</section>
+
+<section class="notes">
+  <details>
+    <summary>模型怎么算的，依据在哪里</summary>
+    <div class="notes-body">
+      <div>
+        <h3>本页的估算式（示意，不是实测）</h3>
+        <p>螺钿：平均片径 <code>s ≈ 0.85 + 7.5t</code> mm，片数 <code>N ≈ 0.68·A / s²</code>（0.68 为拼合填充率）。</p>
+        <p>单片失手率 <code>p ≈ 0.001 + 0.015·e^(−t/0.055)</code>；期望失误 <code>N·p</code>。</p>
+        <p>单片返工 <code>≈ 5 + 120t</code> 分钟；累计错位 <code>≈ 0.06·√N</code> mm（每片平均偏移 0.06 mm 的随机游走）。</p>
+        <p>雕漆：总厚 <code>T = L·t</code>；余量 <code>m = T − d − 0.15</code>；下刀失手率 <code>q ≈ 0.015 + 0.45·e^(−9m/T)</code>。</p>
+        <p>层积缺陷率 <code>p_L ≈ 0.0009 + 0.006·e^(−t/0.045)</code>；补漆层数 <code>⌈d/t⌉ + 2</code>，每层阴干 24 h。</p>
+        <p>年轮漆：层带宽度 <code>w = t / sin θ</code>；磨到第 n 层，即读第 n 条记录。</p>
+        <p class="hang">这些式子只用来把结构差异变成可拖动的量。它们不是对某件器物的测量，也不构成鉴定或断代依据。</p>
+      </div>
+      <div>
+        <h3>文献依据</h3>
+        <ul class="cite">
+          <li>[1] 江苏省地方标准 DB32/T 4532—2023：点螺用贝片厚度 0.03—0.10 mm。</li>
+          <li>[3] 《髹饰录》及杨明注：剔红少则八九十层，多则一二百层；壳片“古者厚，而今者渐薄”。</li>
+          <li>[11] 故宫藏明永乐剔红葡萄纹椭圆盘：盘心纹样局部凸起约 15 mm。</li>
+          <li>[18] 孙鸥：颐和轩“导和养素”匾联脱落 22 块、缺失 24 件，补配经选贝、切料、打磨、雕刻、做旧等十余道工序。</li>
+          <li>[21] 香港科学馆：清中期剔红云龙纹天球瓶，磕缺处须重新髹漆数十次。</li>
+          <li>[19][20] 甘而可：四层漆只有一张纸的厚度，总共涂 30 多层；指甲盖大小可见 45 道纹理。</li>
+          <li>表 2（论文）：年轮漆小样 20 层、干膜 0.05 mm、总厚 1.0 mm。</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+</section>
+
+<footer class="foot">
+  <span>交互附件 · 据《厚度的赌注——螺钿与雕漆的容错结构比较》制作</span>
+  <span class="foot-r"><span>漆艺期末作业 · 2026</span><button class="copy-btn" id="copy-btn">复制此页链接</button></span>
+</footer>
+
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ————————————————————————————————
+   状态
+———————————————————————————————— */
+const S = {
+  mode: 'shell',
+  shell: { t: 0.06, A: 3600, aged: true },
+  carve: { L: 100, t: 0.05, d: 1.2 },
+  ledger: { L: 20, t: 0.05, angle: 12, progress: 0.45 },
+  ui: {
+    repaired: new Set(),
+    failed: false,
+    burned: false,
+    mark: null,
+    logs: { shell: [], carve: [], ledger: [] },
+    totals: { shell: 0, carve: 0, ledger: 0 }
+  }
+};
+
+const MODE_NAME = { shell: '螺钿 · 点螺', carve: '雕漆 · 剔红', ledger: '年轮漆 · 层序账本' };
+const MODE_CODE = { shell: 'SHELL INLAY', carve: 'CARVED LACQUER', ledger: 'LAYER LEDGER' };
+
+const NF = new Intl.NumberFormat('zh-CN');
+const fmtInt = n => NF.format(Math.round(n));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const TAU = Math.PI * 2;
+
+/* ————————————————————————————————
+   模型
+———————————————————————————————— */
+function shellM () {
+  const { t, A } = S.shell;
+  const s = 0.85 + 7.5 * t;
+  const N = Math.max(1, Math.round(A * 0.68 / (s * s)));
+  const p = 0.001 + 0.015 * Math.exp(-t / 0.055);
+  const expFail = N * p;
+  const repairMin = 5 + 120 * t;
+  return { s, N, p, expFail, repairMin, share: 100 / N, drift: 0.06 * Math.sqrt(N), hours: expFail * repairMin / 60 };
+}
+
+function carveM () {
+  const { L, t, d } = S.carve;
+  const T = L * t;
+  const margin = T - d - 0.15;
+  const r = margin <= 0 ? 0 : margin / T;
+  const q = margin <= 0 ? 1 : clamp(0.015 + 0.45 * Math.exp(-9 * r), 0, 1);
+  const pL = 0.0009 + 0.006 * Math.exp(-t / 0.045);
+  const repairLayers = Math.max(1, Math.ceil(d / t) + 2);
+  return { T, margin, q, pL, repairLayers, days: repairLayers, survive: Math.pow(1 - pL, L) };
+}
+
+function ledgerM () {
+  const { L, t, angle, progress } = S.ledger;
+  const T = L * t;
+  const w = t / Math.sin(angle * Math.PI / 180);
+  return {
+    T, w,
+    layerAt: clamp(Math.floor(progress * L) + 1, 1, L),
+    remain: T * (1 - progress),
+    readable: clamp((w - 0.1) / 0.45, 0, 1)
+  };
+}
+
+/* ————————————————————————————————
+   控件定义
+———————————————————————————————— */
+const CTL = {
+  shell: () => ([
+    { key: 't', label: '贝片厚度', min: 0.02, max: 2, log: true, digits: 2, unit: 'mm',
+      band: { a: 0.03, b: 0.10 },
+      note: () => {
+        const t = S.shell.t;
+        if (t < 0.03) return '薄于现行点螺标准（0.03—0.10 mm），片更脆，裁切与磨显更难。';
+        if (t <= 0.10) return '落在现行点螺标准 0.03—0.10 mm 之内。';
+        if (t < 0.6) return '厚于点螺标准，近于厚螺钿的嵌片。';
+        return '厚螺钿量级：西周漆罍所嵌蚌片已逾 1 mm。';
+      } },
+    { key: 'A', label: '纹样覆盖面积', min: 400, max: 10000, step: 100, digits: 0, unit: 'mm²',
+      note: () => '默认 60 × 60 mm 的小器纹样；面积越大，要嵌的片越多。' },
+    { key: 'aged', type: 'toggle', label: '补片做旧',
+      note: () => S.shell.aged
+        ? '新片做旧后可以藏进画面，色差与光泽差被压下去。'
+        : '不做旧，新片与旧片之间有肉眼可见的色差。' }
+  ]),
+  carve: () => ([
+    { key: 'L', label: '漆层层数', min: 8, max: 200, step: 1, digits: 0, unit: '层',
+      band: { a: 80, b: 200 },
+      note: () => {
+        const L = S.carve.L;
+        if (L < 80) return '少于剔红常见层数；层积不足，刀没有地方走。';
+        return '剔红少则八九十层，多则一二百层。';
+      } },
+    { key: 't', label: '单层干膜厚度', min: 0.02, max: 0.12, step: 0.005, digits: 3, unit: 'mm',
+      note: () => '干膜厚度随漆料、部位、髹涂道数变化；这里取一个便于比较的定值。' },
+    { key: 'd', label: '刻深', min: 0.10, max: 4.00, step: 0.05, digits: 2, unit: 'mm',
+      note: () => {
+        const m = carveM();
+        return m.margin <= 0
+          ? '已经刻穿：刀下没有余地，见胎。'
+          : `刀的余地 = 总厚 − 刻深 − 0.15 mm 保护层 = ${m.margin.toFixed(2)} mm。`;
+      } }
+  ]),
+  ledger: () => ([
+    { key: 'L', label: '层数', min: 8, max: 80, step: 1, digits: 0, unit: '层',
+      band: { a: 20, b: 20 },
+      note: () => '论文拟案 20 层：层序固定，逐层可核。' },
+    { key: 't', label: '单层干膜厚度', min: 0.01, max: 0.15, step: 0.005, digits: 3, unit: 'mm',
+      note: () => '拟案 0.05 mm，20 层总厚 1.0 mm。' },
+    { key: 'angle', label: '斜磨角', min: 3, max: 30, step: 1, digits: 0, unit: '°',
+      note: () => '角度越小，层带越宽，也越容易磨穿。' },
+    { key: 'progress', label: '磨面位置', min: 0, max: 100, step: 1, digits: 0, unit: '%', scale: 100,
+      note: () => {
+        const m = ledgerM();
+        return `磨到第 ${m.layerAt} 层，读第 ${m.layerAt} 条记录；磨穿余量 ${m.remain.toFixed(2)} mm。`;
+      } }
+  ])
+};
+
+const PRESETS = {
+  shell: [
+    { label: '0.03 mm 极薄', set: { t: 0.03 } },
+    { label: '0.10 mm 标准上限', set: { t: 0.10 } },
+    { label: '1.50 mm 厚螺钿', set: { t: 1.50 } }
+  ],
+  carve: [
+    { label: '80 层', set: { L: 80 } },
+    { label: '200 层', set: { L: 200 } },
+    { label: '天球瓶式磕缺', set: { L: 100, t: 0.05, d: 1.2 } }
+  ],
+  ledger: [
+    { label: '论文拟案 · 20 层', set: { L: 20, t: 0.05, angle: 12 } },
+    { label: '60 层密账', set: { L: 60, t: 0.05, angle: 10 } },
+    { label: '浅角度 · 好读', set: { angle: 6 } }
+  ]
+};
+
+const BOUNDS = {
+  shell: { t: [0.02, 2], A: [400, 10000] },
+  carve: { L: [8, 200], t: [0.02, 0.12], d: [0.1, 4] },
+  ledger: { L: [8, 80], t: [0.01, 0.15], angle: [3, 30], progress: [0, 1] }
+};
+
+/* ————————————————————————————————
+   DOM
+———————————————————————————————— */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const canvas = $('#stage');
+const ctx = canvas.getContext('2d');
+const controlsEl = $('#controls');
+const presetsEl = $('#presets');
+const logEl = $('#log');
+const wrap = $('#canvas-wrap');
+const sheen = $('#sheen');
+
+let cfg = [];
+let CW = 0, CH = 0;
+let frame = null;
+let anim = null;
+let copyTimer = 0;
+let hashTimer = 0;
+
+/* ————————————————————————————————
+   格式化
+———————————————————————————————— */
+function humanMinutes (min) {
+  if (min < 60) return Math.max(1, Math.round(min)) + ' 分钟';
+  if (min < 1440) return (min / 60).toFixed(1) + ' 小时';
+  return Math.round(min / 1440) + ' 天';
+}
+function fmtVal (c, v) {
+  if (c.unit === 'mm²') return fmtInt(v) + ' mm²';
+  if (c.unit === '°') return v.toFixed(0) + '°';
+  if (c.unit === '%') return v.toFixed(0) + '%';
+  if (c.unit === '层') return v.toFixed(0) + ' 层';
+  return v.toFixed(c.digits) + ' mm';
+}
+function posOf (c, v) {
+  if (c.log) return Math.log(v / c.min) / Math.log(c.max / c.min);
+  return (v - c.min) / (c.max - c.min);
+}
+
+/* ————————————————————————————————
+   控件渲染
+———————————————————————————————— */
+function buildControls () {
+  cfg = CTL[S.mode]();
+  controlsEl.innerHTML = cfg.map(c => {
+    if (c.type === 'toggle') {
+      return `<div class="field toggle-field">
+        <div class="f-top"><span class="f-label" id="lbl-${c.key}">${c.label}</span>
+        <button class="switch" role="switch" aria-checked="${S[S.mode][c.key]}" aria-labelledby="lbl-${c.key}" data-toggle="${c.key}"><i></i></button></div>
+        <p class="f-note" id="note-${c.key}">${c.note()}</p>
+      </div>`;
+    }
+    const disp = S[S.mode][c.key] * (c.scale || 1);
+    const band = c.band ? (() => {
+      const l = posOf(c, c.band.a) * 100;
+      const r = posOf(c, c.band.b) * 100;
+      return `<span class="band" style="left:${l}%;width:${Math.max(0, r - l)}%"></span>`;
+    })() : '';
+    return `<div class="field">
+      <div class="f-top"><label for="in-${c.key}">${c.label}</label><output id="out-${c.key}" for="in-${c.key}">${fmtVal(c, disp)}</output></div>
+      <div class="range-wrap">${band}<input type="range" id="in-${c.key}" data-key="${c.key}" min="${c.log ? 0 : c.min}" max="${c.log ? 1000 : c.max}" step="${c.log ? 1 : c.step}" value="${c.log ? Math.round(posOf(c, disp) * 1000) : disp}"></div>
+      <div class="f-scale"><span>${c.min}${c.unit === 'mm' ? '' : c.unit === '°' ? '°' : c.unit === '层' ? ' 层' : ''}</span><span>${c.max}${c.unit === 'mm' ? '' : c.unit === '°' ? '°' : c.unit === '层' ? ' 层' : ''}</span></div>
+      <p class="f-note" id="note-${c.key}">${c.note()}</p>
+    </div>`;
+  }).join('');
+
+  cfg.forEach(c => {
+    if (c.type === 'toggle') return;
+    const inp = $('#in-' + c.key, controlsEl);
+    const p = c.log ? inp.value / 10 : posOf(c, S[S.mode][c.key] * (c.scale || 1)) * 100;
+    inp.style.setProperty('--p', p + '%');
+    inp.addEventListener('input', () => {
+      const disp = c.log
+        ? c.min * Math.pow(c.max / c.min, inp.value / 1000)
+        : Number(inp.value);
+      S[S.mode][c.key] = disp / (c.scale || 1);
+      inp.style.setProperty('--p', (c.log ? inp.value / 10 : posOf(c, disp) * 100) + '%');
+      $('#out-' + c.key, controlsEl).textContent = fmtVal(c, disp);
+      $('#note-' + c.key, controlsEl).textContent = c.note();
+      if (S.mode === 'shell' && (c.key === 't' || c.key === 'A')) {
+        S.ui.repaired.clear();
+        S.ui.mark = null;
+      }
+      clearFailureState();
+      renderAll();
+    });
+  });
+
+  const sw = $('[data-toggle]', controlsEl);
+  if (sw) sw.addEventListener('click', () => {
+    const k = sw.dataset.toggle;
+    S.shell[k] = !S.shell[k];
+    sw.setAttribute('aria-checked', String(S.shell[k]));
+    $('#note-' + k, controlsEl).textContent = cfg.find(c => c.key === k).note();
+    renderAll();
+  });
+
+  presetsEl.innerHTML = PRESETS[S.mode].map((p, i) => `<button class="chip" data-preset="${i}">${p.label}</button>`).join('');
+  $$('.chip', presetsEl).forEach(b => b.addEventListener('click', () => {
+    const p = PRESETS[S.mode][Number(b.dataset.preset)];
+    Object.assign(S[S.mode], p.set);
+    buildControls();
+    clearFailureState();
+    renderAll();
+  }));
+
+  $('#ctrl-mode').textContent = MODE_CODE[S.mode];
+  $('#ctrl-foot').textContent = S.mode === 'shell'
+    ? '金线为现行点螺标准 0.03—0.10 mm。片径与片数按面积估算。'
+    : S.mode === 'carve'
+      ? '金线为剔红常见层数 80—200 层。总厚 = 层数 × 单层干膜。'
+      : '金线为论文拟案的 20 层。斜磨把层带按 1/sin θ 拉宽。';
+}
+
+/* ————————————————————————————————
+   读数与文字
+———————————————————————————————— */
+function setMetric (i, value, unit, sub) {
+  $('#m' + i).textContent = value;
+  $('#m' + i + 'u').textContent = unit || '';
+  $('#m' + i + 's').textContent = sub;
+}
+
+function setMeter (label, value, text, lo, hi) {
+  $('#meter-label').textContent = label;
+  $('#meter-val').textContent = text;
+  $('#meter-fill').style.width = Math.round(clamp(value, 0, 1) * 100) + '%';
+  $('#meter-lo').textContent = lo;
+  $('#meter-hi').textContent = hi;
+}
+
+function renderReadouts () {
+  if (S.mode === 'shell') {
+    const m = shellM();
+    const t = S.shell.t;
+    setMetric(1, fmtInt(m.N), '次独立下注',
+      `平均片径 ${m.s.toFixed(2)} mm，一片只占 ${(m.share >= 1 ? m.share.toFixed(1) : m.share.toFixed(3))}% 的风险面。`);
+    setMetric(2, '片', '可替换的最小单位',
+      S.shell.aged
+        ? '磨显磨过头即露底，整片重做；补片做旧后能藏进画面。'
+        : '磨显磨过头即露底，整片重做；不做旧，色差就留在画面上。');
+    setMetric(3, Math.round(m.repairMin) + ' 分钟', '/ 片',
+      `按当前参数，${fmtInt(m.N)} 片里期望坏 ${m.expFail.toFixed(1)} 片，返工约 ${m.hours.toFixed(1)} 小时。`);
+    $('#twist').textContent = `磨显是兑现点：一片磨穿，只坏这一片；但 ${fmtInt(m.N)} 片里任何一片偏 0.2 mm，误差都会沿画面外溢——累计错位约 ${m.drift.toFixed(1)} mm。`;
+    setMeter('修复可见度', S.shell.aged ? 0.10 : 0.55,
+      (S.shell.aged ? 0.10 : 0.55).toFixed(2),
+      '做旧后藏得住', '一眼可见');
+    $('#fail-btn').textContent = '落下一次失误';
+  } else if (S.mode === 'carve') {
+    const m = carveM();
+    setMetric(1, '1', '次下注',
+      `${S.carve.L} 层 × ${S.carve.t.toFixed(3)} mm = ${m.T.toFixed(2)} mm，全部押在最后一刀。`);
+    setMetric(2, '层', '连续、不可撤回',
+      m.margin > 0
+        ? '刻过头即露胎；补漆补得回厚度，补不回原来的刀路。'
+        : '已经刻穿：露胎。补漆得从底下一层层积回来。');
+    setMetric(3, String(m.repairLayers) + ' 层', '× 24 h',
+      `≈ ${m.repairLayers} 天。刀路对不上，一眼可见；修复本身成了作品的一部分。`);
+    $('#twist').textContent = `雕刻是兑现点：一刀失手，前功尽弃。当前余量 ${m.margin > 0 ? m.margin.toFixed(2) + ' mm' : '已穿'}，下刀失手率约 ${(m.q * 100).toFixed(1)}%。`;
+    setMeter('修复可见度', 0.82, '0.82', '藏得住', '一眼可见');
+    $('#fail-btn').textContent = '下错这一刀';
+  } else {
+    const m = ledgerM();
+    setMetric(1, String(S.ledger.L), '条记录',
+      `一层一条：日期、色号、操作。层序固定，磨到哪层读哪条。`);
+    setMetric(2, '第 ' + m.layerAt + ' 层', '当前读到的记录',
+      `斜磨 ${S.ledger.angle}°，每层露出 ${m.w.toFixed(2)} mm 色带；层带越宽越好读。`);
+    setMetric(3, String(S.ledger.L) + ' 天', '一次作废',
+      `末层磨穿即见胎；${(m.T).toFixed(2)} mm、${S.ledger.L} 层工夫无法回收。`);
+    $('#twist').textContent = `打磨由“发现”变成“读取”：读对了，器物是账本；读错一层，整本作废。磨穿余量 ${m.remain.toFixed(2)} mm。`;
+    setMeter('记录可读性', m.readable, m.w.toFixed(2) + ' mm',
+      '糊成一片', '清晰可读');
+    $('#fail-btn').textContent = '磨穿末层';
+  }
+}
+
+function renderCaption () {
+  const cap = $('#caption');
+  if (S.mode === 'shell') {
+    const m = shellM();
+    cap.textContent = `${S.shell.t.toFixed(2)} mm 的贝片，平均一片约 ${m.s.toFixed(2)} mm 宽；画面是 24 mm 宽的局部，整幅 ${fmtInt(S.shell.A)} mm² 要嵌 ${fmtInt(m.N)} 片。磨显时任何一片露底，都只坏这一片——代价是 ${Math.round(m.repairMin)} 分钟，不是整件。`;
+    $('#stage-kicker').textContent = '局部放大 · 贝片 + 剖面';
+    $('#stage-scale').textContent = `${fmtInt(m.N)} 片 · 整幅 ${fmtInt(S.shell.A)} mm²`;
+  } else if (S.mode === 'carve') {
+    const m = carveM();
+    cap.textContent = `${S.carve.L} 层 × ${S.carve.t.toFixed(3)} mm = ${m.T.toFixed(2)} mm 漆层；刻深 ${S.carve.d.toFixed(2)} mm，${m.margin > 0 ? '还剩 ' + m.margin.toFixed(2) + ' mm 余地' : '已经刻穿'}。补一块磕缺，要按原层数把漆积回去，再按原刀路刻出来。`;
+    $('#stage-kicker').textContent = '剖面 · 漆层与刀路';
+    $('#stage-scale').textContent = `总厚 ${m.T.toFixed(2)} mm`;
+  } else {
+    const m = ledgerM();
+    cap.textContent = `${S.ledger.L} 层 × ${S.ledger.t.toFixed(3)} mm = ${m.T.toFixed(2)} mm；斜磨 ${S.ledger.angle}°，每层露出 ${m.w.toFixed(2)} mm 色带。磨到第 ${m.layerAt} 层，就读第 ${m.layerAt} 条记录。`;
+    $('#stage-kicker').textContent = '斜磨面 · 层带与账本';
+    $('#stage-scale').textContent = `1 / sin ${S.ledger.angle}°`;
+  }
+
+  $('#stage').setAttribute('aria-label', {
+    shell: '贝片局部拼合与嵌片剖面示意',
+    carve: '漆层剖面与刀刃切入示意',
+    ledger: '斜磨面层带与层序账本示意'
+  }[S.mode]);
+
+  const risk = {
+    shell: () => {
+      const m = shellM();
+      return `单片失手率 ${(m.p * 100).toFixed(2)}% · 期望坏 ${m.expFail.toFixed(1)} 片 · 累计错位 ${m.drift.toFixed(1)} mm`;
+    },
+    carve: () => {
+      const m = carveM();
+      return `余量 ${m.margin > 0 ? m.margin.toFixed(2) + ' mm' : '已穿'} · 下刀失手率 ${(m.q * 100).toFixed(1)}% · 层积缺陷率 ${(m.pL * 100).toFixed(2)}%`;
+    },
+    ledger: () => {
+      const m = ledgerM();
+      return `层带 ${m.w.toFixed(2)} mm · 磨穿余量 ${m.remain.toFixed(2)} mm · ${m.readable > 0.62 ? '肉眼可读' : '接近分辨极限'}`;
+    }
+  }[S.mode]();
+  $('#ledger-total').dataset.risk = risk;
+  $('#stage-scale').title = risk;
+}
+
+function renderTable () {
+  const a = shellM();
+  const b = carveM();
+  $('#c-shell-t').innerHTML = `${S.shell.t.toFixed(2)} mm 贝片<span class="small">现行点螺标准 0.03—0.10 mm</span>`;
+  $('#c-shell-n').innerHTML = `${fmtInt(a.N)} 片<span class="small">每片约 ${a.s.toFixed(2)} mm 宽</span>`;
+  $('#c-shell-w').innerHTML = `单片 · 磨显时露底<span class="small">只坏这一片，可换</span>`;
+  $('#c-shell-u').innerHTML = `片<span class="small">以“片”计</span>`;
+  $('#c-shell-r').innerHTML = `${Math.round(a.repairMin)} 分钟 / 片<span class="small">期望 ${a.expFail.toFixed(1)} 片 ≈ ${a.hours.toFixed(1)} 小时</span>`;
+  $('#c-shell-v').innerHTML = `${(S.shell.aged ? 0.10 : 0.55).toFixed(2)}<span class="small">${S.shell.aged ? '做旧后藏得住' : '不做旧，色差可见'}</span>`;
+
+  $('#c-carve-t').innerHTML = `${S.carve.L} 层 × ${S.carve.t.toFixed(3)} mm = ${b.T.toFixed(2)} mm<span class="small">余量 ${b.margin > 0 ? b.margin.toFixed(2) + ' mm' : '已刻穿'}</span>`;
+  $('#c-carve-n').innerHTML = `1 刀<span class="small">整件押在最后一刀</span>`;
+  $('#c-carve-w').innerHTML = `连续层 · 刻过头露胎<span class="small">去料不可撤回</span>`;
+  $('#c-carve-u').innerHTML = `层<span class="small">以“层”计</span>`;
+  $('#c-carve-r').innerHTML = `${b.repairLayers} 层 × 24 h<span class="small">≈ ${b.repairLayers} 天，刀路不可复原</span>`;
+  $('#c-carve-v').innerHTML = `0.82<span class="small">刀路对不上，一眼可见</span>`;
+
+  $$('#compare-table [data-col]').forEach(el => {
+    el.classList.toggle('active', el.dataset.col === S.mode);
+  });
+}
+
+function renderLog () {
+  const logs = S.ui.logs[S.mode];
+  if (!logs.length) {
+    logEl.innerHTML = `<li class="log-empty">还没有失误。按上面的按钮，落一次手，看代价怎么算。</li>`;
+  } else {
+    logEl.innerHTML = logs.map(l => `<li><span class="lt">${l.title}</span><span class="ld">${l.detail}</span><span class="lc">${l.cost}</span></li>`).join('');
+  }
+  const total = S.ui.totals[S.mode];
+  $('#ledger-total').textContent = logs.length
+    ? `已 ${logs.length} 次 · 累计 ${humanMinutes(total)}`
+    : '账本为空';
+}
+
+function addLog (mode, title, detail, cost, minutes) {
+  S.ui.logs[mode].unshift({ title, detail, cost });
+  S.ui.logs[mode] = S.ui.logs[mode].slice(0, 4);
+  S.ui.totals[mode] += minutes;
+  renderLog();
+}
+
+function clearFailureState () {
+  if (anim) { anim = null; }
+  if (S.mode === 'carve') S.ui.failed = false;
+  if (S.mode === 'ledger') S.ui.burned = false;
+}
+
+/* ————————————————————————————————
+   画布
+———————————————————————————————— */
+const COL = {
+  ink: '#efe6d7',
+  muted: '#9c8e7f',
+  faint: '#71655a',
+  gold: '#c3a06a',
+  red: '#b8432f',
+  red2: '#df6542',
+  line: 'rgba(239,230,215,.16)'
+};
+
+function label (text, x, y, o = {}) {
+  ctx.save();
+  ctx.fillStyle = o.color || COL.muted;
+  ctx.font = o.font || '11px "Microsoft YaHei","PingFang SC",sans-serif';
+  ctx.textAlign = o.align || 'left';
+  ctx.textBaseline = o.baseline || 'alphabetic';
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+function line (x1, y1, x2, y2, color, dash) {
+  ctx.save();
+  ctx.strokeStyle = color || COL.line;
+  ctx.lineWidth = 1;
+  if (dash) ctx.setLineDash(dash);
+  ctx.beginPath();
+  ctx.moveTo(x1 + .5, y1 + .5);
+  ctx.lineTo(x2 + .5, y2 + .5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function mulberry32 (a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+const NACRE = [
+  '#d7e7e4', '#ecd9dc', '#d3dfec', '#f2e7cc',
+  '#d9e8d8', '#e7d3e7', '#c9e0d9', '#f5eddd',
+  '#e6dcc9', '#d9d2e8'
+];
+const NACRE_DARK = ['#b9b0a0', '#a89f8f', '#c5b9a5', '#9f9a8d'];
+
+function fit () {
+  const r = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  CW = Math.max(320, Math.round(r.width));
+  CH = Math.max(300, Math.round(r.height));
+  canvas.width = Math.round(CW * dpr);
+  canvas.height = Math.round(CH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  requestDraw();
+}
+
+function requestDraw () {
+  if (frame) return;
+  frame = requestAnimationFrame(tick);
+}
+
+function tick (now) {
+  frame = null;
+  draw(now);
+  if (anim) {
+    const elapsed = now - anim.t0;
+    if (elapsed >= anim.dur) {
+      const a = anim;
+      anim = null;
+      if (a.onEnd) a.onEnd();
+      draw(now);
+    } else {
+      requestDraw();
+    }
+  }
+}
+
+function draw (now) {
+  if (!CW || !CH) return;
+  ctx.clearRect(0, 0, CW, CH);
+  if (S.mode === 'shell') drawShell(now);
+  else if (S.mode === 'carve') drawCarve(now);
+  else drawLedger(now);
+}
+
+/* ——— 螺钿 ——— */
+function drawShell (now) {
+  const m = shellM();
+  const pad = 22;
+  const top = 44;
+  const w = CW - pad * 2;
+  const h = Math.max(200, CH * 0.58);
+  const x = pad, y = top;
+
+  const g = ctx.createRadialGradient(x + w * .5, y + h * .3, 8, x + w * .5, y + h * .55, Math.max(w, h) * .82);
+  g.addColorStop(0, '#241511');
+  g.addColorStop(.55, '#160d0a');
+  g.addColorStop(1, '#0b0706');
+  ctx.fillStyle = g;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(195,160,106,.20)';
+  ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+
+  label('局部放大 · 24 mm 宽', x, y - 15, { color: 'rgba(239,230,215,.55)', font: '11px "Microsoft YaHei",sans-serif' });
+  label(`${fmtInt(m.N)} 片 · 整幅`, x + w, y - 15, { align: 'right', color: 'rgba(239,230,215,.42)' });
+
+  const ix = x + 14, iy = y + 24, iw = w - 28, ih = h - 38;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ix, iy, iw, ih);
+  ctx.clip();
+
+  ctx.fillStyle = '#090605';
+  ctx.fillRect(ix, iy, iw, ih);
+  const glow = ctx.createRadialGradient(ix + iw * .46, iy + ih * .38, 4, ix + iw * .5, iy + ih * .52, Math.max(iw, ih) * .72);
+  glow.addColorStop(0, 'rgba(128,72,48,.22)');
+  glow.addColorStop(.5, 'rgba(64,32,22,.10)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(ix, iy, iw, ih);
+
+  const mm = 24;
+  const pxmm = iw / mm;
+  const cell = Math.max(5, m.s * pxmm);
+  const cols = Math.max(1, Math.ceil(iw / cell)) + 1;
+  const rows = Math.max(1, Math.ceil(ih / cell));
+  const stride = cols + 1;
+  const total = rows * stride;
+  const rng = mulberry32(9173 + Math.round(m.N) * 13 + Math.round(m.s * 100));
+  const gap = Math.min(2.2, Math.max(1, cell * .045));
+  const markIdx = S.ui.mark ? S.ui.mark.i % total : -1;
+
+  const repairedDetail = new Set();
+  if (S.ui.repaired.size) {
+    const arr = [...S.ui.repaired];
+    const take = Math.min(7, arr.length);
+    for (let k = 0; k < take; k++) {
+      repairedDetail.add(arr[Math.floor(k * arr.length / take)] % total);
+    }
+  }
+
+  const pieces = [];
+  for (let row = 0; row < rows; row++) {
+    const shift = (row % 2) * cell * .5;
+    const start = (row % 2) ? -1 : 0;
+    for (let col = start; col < cols; col++) {
+      const i = row * stride + (col + 1);
+      const cx = ix + (col + .5) * cell + shift + (rng() - .5) * cell * .06;
+      const cy = iy + (row + .5) * cell + (rng() - .5) * cell * .06;
+      const rx = cell * .5 - gap * .55;
+      const ry = cell * .5 - gap * .55;
+      const n = 5 + Math.floor(rng() * 4);
+      const a0 = rng() * TAU;
+      const base = (cell * .5 - gap * .5) / Math.cos(Math.PI / n);
+      const pts = [];
+      for (let k = 0; k < n; k++) {
+        const a = a0 + k * TAU / n + (rng() - .5) * .16;
+        const rr = base * (.78 + rng() * .26);
+        pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+      }
+      const pool = rng() < .07 ? NACRE_DARK : NACRE;
+      pieces.push({
+        i, cx, cy, rx, ry, pts,
+        c1: pool[Math.floor(rng() * pool.length)],
+        c2: pool[Math.floor(rng() * pool.length)],
+        rep: repairedDetail.has(i),
+        mark: i === markIdx
+      });
+    }
+  }
+
+  pieces.forEach(p => {
+    const grd = ctx.createLinearGradient(p.cx - p.rx, p.cy - p.ry, p.cx + p.rx, p.cy + p.ry);
+    if (p.rep) {
+      grd.addColorStop(0, S.shell.aged ? '#dfcfb1' : '#d0a17d');
+      grd.addColorStop(.5, S.shell.aged ? '#bba98b' : '#b5815f');
+      grd.addColorStop(1, S.shell.aged ? '#d6c3a3' : '#c2916e');
+    } else {
+      grd.addColorStop(0, p.c1);
+      grd.addColorStop(.48, p.c2);
+      grd.addColorStop(1, p.c1);
+    }
+    ctx.beginPath();
+    p.pts.forEach(([px, py], k) => k ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+    ctx.closePath();
+    ctx.fillStyle = grd;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(16,9,7,.80)';
+    ctx.lineWidth = Math.max(.8, Math.min(1.4, cell * .02));
+    ctx.stroke();
+
+    ctx.save();
+    ctx.globalAlpha = .30;
+    ctx.fillStyle = '#fffaf0';
+    ctx.beginPath();
+    ctx.ellipse(p.cx - p.rx * .3, p.cy - p.ry * .34, p.rx * .24, p.ry * .10, -.55, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  if (anim && anim.type === 'crack') {
+    const p = pieces[anim.idx % pieces.length];
+    if (p) {
+      const t0 = clamp((now - anim.t0) / anim.dur, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = `rgba(46,16,10,${.85 - t0 * .55})`;
+      ctx.lineWidth = 1.2;
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI / 2 + .4;
+        ctx.beginPath();
+        ctx.moveTo(p.cx, p.cy);
+        ctx.lineTo(p.cx + Math.cos(a) * p.rx * (1 + t0 * 1.2), p.cy + Math.sin(a) * p.ry * (1 + t0 * 1.2));
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(223,101,66,${.75 - t0 * .6})`;
+      ctx.beginPath();
+      ctx.arc(p.cx, p.cy, Math.max(6, cell * .7) * (1 + t0 * 1.5), 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  if (S.ui.mark) {
+    const p = pieces[markIdx];
+    if (p) {
+      const age = clamp(1 - (now - S.ui.mark.t0) / 2200, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(223,101,66,.60)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(p.cx, p.cy, Math.max(5, cell * .62), 0, TAU);
+      ctx.stroke();
+      if (age > 0) {
+        ctx.strokeStyle = `rgba(223,101,66,${.5 * age})`;
+        ctx.beginPath();
+        ctx.arc(p.cx, p.cy, Math.max(7, cell * .62) * (1 + (1 - age) * 1.6), 0, TAU);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  const vg = ctx.createRadialGradient(ix + iw / 2, iy + ih / 2, Math.min(iw, ih) * .28, ix + iw / 2, iy + ih / 2, Math.max(iw, ih) * .78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,.42)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(ix, iy, iw, ih);
+
+  const barW = 5 * pxmm;
+  const bx = ix + iw - barW - 14, by = iy + ih - 12;
+  ctx.fillStyle = 'rgba(9,6,5,.78)';
+  ctx.fillRect(bx - 7, by - 19, barW + 18, 27);
+  ctx.fillStyle = 'rgba(239,230,215,.88)';
+  ctx.fillRect(bx, by, barW, 1.5);
+  ctx.fillRect(bx, by - 3, 1, 5);
+  ctx.fillRect(bx + barW - 1, by - 3, 1, 5);
+  label('5 mm', bx + barW / 2, by - 6, { align: 'center', color: 'rgba(239,230,215,.85)', font: '9px Consolas,monospace' });
+
+  ctx.strokeStyle = 'rgba(195,160,106,.28)';
+  ctx.strokeRect(ix + .5, iy + .5, iw - 1, ih - 1);
+  ctx.restore();
+
+  drawShellSection(y + h + 20);
+}
+
+function drawShellSection (topY) {
+  const h = CH - topY - 10;
+  if (h < 56) return;
+  const x = 22;
+  const w = CW - 44;
+  const surfY = topY + 19;
+  const bodyH = Math.max(28, Math.min(h - 30, 80));
+  const baseY = surfY + bodyH;
+  const t = S.shell.t;
+
+  label('剖面 · 贝片嵌进漆层，磨显后与漆面齐平', x, topY, { font: '10px "Microsoft YaHei",sans-serif', color: COL.faint });
+
+  const body = ctx.createLinearGradient(0, surfY, 0, baseY);
+  body.addColorStop(0, '#3c1812');
+  body.addColorStop(.42, '#2b110d');
+  body.addColorStop(1, '#1a0a08');
+  ctx.fillStyle = body;
+  ctx.fillRect(x, surfY, w, bodyH);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,190,160,.05)';
+  ctx.lineWidth = 1;
+  for (let yy = surfY + 3; yy < baseY; yy += 4) {
+    ctx.beginPath();
+    ctx.moveTo(x, yy + .5);
+    ctx.lineTo(x + w, yy + .5);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.fillStyle = '#241a13';
+  ctx.fillRect(x, baseY, w, 15);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(195,160,106,.14)';
+  ctx.lineWidth = 1;
+  for (let hx = x - 16; hx < x + w; hx += 9) {
+    ctx.beginPath();
+    ctx.moveTo(hx, baseY + 15);
+    ctx.lineTo(hx + 16, baseY);
+    ctx.stroke();
+  }
+  ctx.restore();
+  label('胎', x + 5, baseY + 11, { color: 'rgba(205,180,145,.5)', font: '9px "Microsoft YaHei",sans-serif' });
+
+  line(x, surfY, x + w, surfY, 'rgba(195,160,106,.55)', [4, 4]);
+  label('磨显面', x + w - 2, surfY - 5, { align: 'right', color: 'rgba(195,160,106,.72)', font: '9px "Microsoft YaHei",sans-serif' });
+
+  const tp = clamp(6 + 36 * (Math.log(t / 0.02) / Math.log(100)), 5, bodyH - 3);
+  const pw = Math.min(112, w * .17);
+  const gap = 14;
+  const startX = x + w * .31;
+
+  for (let k = 0; k < 2; k++) {
+    const px = startX + k * (pw + gap);
+    ctx.beginPath();
+    ctx.moveTo(px, surfY);
+    ctx.lineTo(px + pw, surfY);
+    ctx.lineTo(px + pw - 4, surfY + tp);
+    ctx.lineTo(px + 4, surfY + tp);
+    ctx.closePath();
+    const sg = ctx.createLinearGradient(px, surfY, px + pw, surfY + tp);
+    sg.addColorStop(0, '#f2f5ee');
+    sg.addColorStop(.35, '#d7e2e2');
+    sg.addColorStop(.62, '#e8d4d6');
+    sg.addColorStop(1, '#cddccf');
+    ctx.fillStyle = sg;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(20,11,8,.68)';
+    ctx.lineWidth = .9;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.42)';
+    ctx.beginPath();
+    ctx.moveTo(px + 3, surfY + 1);
+    ctx.lineTo(px + pw - 3, surfY + 1);
+    ctx.stroke();
+  }
+
+  const dimX = startX - 14;
+  line(dimX, surfY + 1, dimX, surfY + tp, 'rgba(239,230,215,.34)');
+  line(dimX - 3, surfY + 1, dimX + 3, surfY + 1, 'rgba(239,230,215,.34)');
+  line(dimX - 3, surfY + tp, dimX + 3, surfY + tp, 'rgba(239,230,215,.34)');
+  label(t.toFixed(2) + ' mm', dimX - 5, (surfY + tp / 2) + 3, { align: 'right', color: COL.gold, font: '10px Consolas,monospace' });
+
+  if (S.ui.mark) {
+    const cx = startX + pw * .52;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(223,101,66,.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, surfY);
+    ctx.lineTo(cx + 4, surfY);
+    ctx.lineTo(cx + 1, baseY);
+    ctx.lineTo(cx - 2, baseY);
+    ctx.closePath();
+    ctx.fillStyle = '#0b0605';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx - .5, baseY - 6, 2.2, 0, TAU);
+    ctx.fillStyle = 'rgba(223,101,66,.8)';
+    ctx.fill();
+    ctx.restore();
+    label('露胎', cx + 7, baseY + 11, { color: 'rgba(223,101,66,.72)', font: '9px "Microsoft YaHei",sans-serif' });
+  }
+}
+
+/* ——— 雕漆 ——— */
+function drawCarve (now) {
+  const m = carveM();
+  const { L, t, d } = S.carve;
+  const x0 = 58, y0 = 52;
+  const w = CW - x0 - 26;
+  const h = CH - y0 - 56;
+  const baseY = y0 + h - 26;
+  const scale = (baseY - y0) / Math.max(m.T, 3.6);
+  const blockH = Math.min(m.T * scale, baseY - y0);
+  const topY = baseY - blockH;
+
+  ctx.fillStyle = '#2b1f17';
+  ctx.fillRect(x0, baseY, w, 24);
+  ctx.strokeStyle = 'rgba(239,230,215,.10)';
+  for (let hx = x0 - 24; hx < x0 + w; hx += 9) {
+    ctx.beginPath();
+    ctx.moveTo(hx, baseY);
+    ctx.lineTo(hx + 24, baseY + 24);
+    ctx.stroke();
+  }
+  label('胎', x0 + 5, baseY + 17, { color: 'rgba(205,180,145,.5)', font: '9.5px "Microsoft YaHei",sans-serif' });
+
+  const grad = ctx.createLinearGradient(0, topY, 0, baseY);
+  grad.addColorStop(0, '#a53b28');
+  grad.addColorStop(.55, '#8d2f20');
+  grad.addColorStop(1, '#6b2116');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x0, topY, w, blockH);
+
+  const gap = blockH / L;
+  ctx.strokeStyle = 'rgba(26,10,7,.38)';
+  ctx.lineWidth = 1;
+  if (gap >= 2.4) {
+    for (let i = 1; i < L; i++) {
+      const y = topY + i * gap;
+      ctx.beginPath(); ctx.moveTo(x0, y + .5); ctx.lineTo(x0 + w, y + .5); ctx.stroke();
+    }
+  } else {
+    const step = Math.max(1, Math.ceil(2.4 / gap));
+    for (let i = step; i < L; i += step) {
+      const y = topY + i * gap;
+      ctx.beginPath(); ctx.moveTo(x0, y + .5); ctx.lineTo(x0 + w, y + .5); ctx.stroke();
+    }
+  }
+
+  ctx.strokeStyle = 'rgba(255,180,150,.35)';
+  ctx.beginPath(); ctx.moveTo(x0, topY + .5); ctx.lineTo(x0 + w, topY + .5); ctx.stroke();
+
+  const cx = x0 + w * .58;
+  const gw = Math.min(w * .34, 250);
+  const dPx = d * scale;
+  const tipY = topY + dPx;
+  const failed = S.ui.failed;
+  const cutTip = failed ? baseY + 12 : Math.min(tipY, baseY - 2);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx - gw / 2, topY);
+  ctx.quadraticCurveTo(cx - gw * .22, topY + (cutTip - topY) * .62, cx, cutTip);
+  ctx.quadraticCurveTo(cx + gw * .22, topY + (cutTip - topY) * .62, cx + gw / 2, topY);
+  ctx.closePath();
+  const cutGrad = ctx.createLinearGradient(0, topY, 0, cutTip);
+  cutGrad.addColorStop(0, '#0f0a09');
+  cutGrad.addColorStop(1, '#1b0d0a');
+  ctx.fillStyle = cutGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,170,140,.28)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  if (failed) {
+    ctx.beginPath();
+    ctx.moveTo(cx - gw * .5, baseY - 2);
+    for (let i = 0; i <= 8; i++) {
+      const xx = cx - gw * .5 + (gw / 8) * i;
+      const yy = baseY + 8 + Math.sin(i * 2.1) * 4;
+      ctx.lineTo(xx, yy);
+    }
+    ctx.lineTo(cx + gw * .5, baseY - 2);
+    ctx.closePath();
+    ctx.fillStyle = '#2b1e16';
+    ctx.fill();
+    label('露胎', cx, baseY + 2, { align: 'center', color: '#e08a68', font: '10px "Microsoft YaHei",sans-serif' });
+  }
+  ctx.restore();
+
+  if (anim && anim.type === 'blade') {
+    const p = clamp((now - anim.t0) / (anim.dur * .55), 0, 1);
+    const ease = 1 - Math.pow(1 - p, 3);
+    const by = topY - 52 + (baseY + 10 - (topY - 52)) * ease;
+    ctx.save();
+    ctx.translate(cx, by);
+    ctx.fillStyle = '#161110';
+    ctx.strokeStyle = 'rgba(195,160,106,.75)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-7, 0);
+    ctx.lineTo(-3, -96);
+    ctx.lineTo(9, -88);
+    ctx.lineTo(7, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-7, 0);
+    ctx.lineTo(-3, -96);
+    ctx.strokeStyle = 'rgba(255,220,180,.55)';
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.fillStyle = `rgba(223,101,66,${.25 + .25 * Math.sin(now / 90)})`;
+    ctx.beginPath();
+    ctx.arc(cx, by, 8, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  line(x0, baseY + .5, x0 + w, baseY + .5, 'rgba(239,230,215,.18)');
+
+  const rulerX = x0 - 18;
+  line(rulerX, topY, rulerX, baseY, 'rgba(239,230,215,.16)');
+  const mmStep = scale >= 22 ? 1 : scale >= 10 ? 2 : 5;
+  for (let mm = 0; mm <= Math.ceil(m.T); mm += mmStep) {
+    const y = baseY - mm * scale;
+    if (y < topY - 1) break;
+    line(rulerX - 3, y, rulerX, y, 'rgba(239,230,215,.24)');
+    if (mm % (mmStep * 2) === 0 || mm === 0) {
+      label(String(mm), rulerX - 6, y + 3, { align: 'right', color: COL.faint, font: '9px Consolas,monospace' });
+    }
+  }
+  label('mm', rulerX - 6, topY - 8, { align: 'right', color: COL.faint, font: '9px Consolas,monospace' });
+
+  const dimX = x0 + w - 10;
+  if (cutTip > topY && cutTip <= baseY) {
+    line(dimX, topY, dimX, cutTip, 'rgba(239,230,215,.3)');
+    line(dimX - 3, topY, dimX + 3, topY, 'rgba(239,230,215,.3)');
+    line(dimX - 3, cutTip, dimX + 3, cutTip, 'rgba(239,230,215,.3)');
+    label(d.toFixed(2) + ' mm', dimX - 6, (topY + cutTip) / 2, { align: 'right', color: COL.ink, font: '10px Consolas,monospace' });
+  }
+  if (m.margin > 0) {
+    const marX = cx + gw * .5 + 18;
+    line(marX, tipY, marX, baseY, 'rgba(195,160,106,.45)');
+    line(marX - 3, tipY, marX + 3, tipY, 'rgba(195,160,106,.45)');
+    line(marX - 3, baseY, marX + 3, baseY, 'rgba(195,160,106,.45)');
+    label('余量 ' + m.margin.toFixed(2), marX + 7, (tipY + baseY) / 2 + 3, { color: COL.gold, font: '9.5px "Microsoft YaHei",sans-serif' });
+  }
+
+  label(`${L} 层 · 总厚 ${m.T.toFixed(2)} mm · 单层 ${t.toFixed(3)} mm`, x0, y0 - 16, { color: 'rgba(239,230,215,.6)', font: '10.5px "Microsoft YaHei",sans-serif' });
+  label(`刻深 ${d.toFixed(2)} mm`, x0 + w, y0 - 16, { align: 'right', color: m.margin > 0 ? 'rgba(239,230,215,.5)' : '#e08a68', font: '10.5px "Microsoft YaHei",sans-serif' });
+
+  if (m.margin <= 0) {
+    label('刻穿见胎', x0 + w * .5, topY + Math.min(blockH * .55, 80), { align: 'center', color: 'rgba(224,138,104,.75)', font: '13px "Microsoft YaHei",sans-serif' });
+  }
+}
+
+/* ——— 年轮漆 ——— */
+const LEDGER_COLORS = ['#a83e2b', '#241a17', '#b0832e', '#d9cdb6'];
+const LEDGER_NAMES = ['朱', '黑', '石黄', '白'];
+
+function layerDate (i) {
+  const d = new Date(2026, 10, 1);
+  d.setDate(d.getDate() + (i - 1));
+  return String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
+}
+
+function drawLedger () {
+  const m = ledgerM();
+  const { L, t, angle, progress } = S.ledger;
+  const x0 = 58, y0 = 68;
+  const wide = CW >= 560;
+  const w = wide ? Math.min(CW * .5, 400) : CW - x0 - 26;
+  const h = CH - y0 - 54;
+  const skew = Math.min(28, w * .06);
+
+  const sx = x0 + skew;
+  const faceH = (m.T / Math.sin(angle * Math.PI / 180));
+  const pxPerMm = clamp(h / Math.max(faceH, 0.1), 1.2, 90);
+  const drawH = Math.min(h, faceH * pxPerMm);
+  const fy = y0 + (h - drawH);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x0 + skew, fy);
+  ctx.lineTo(x0 + skew + w, fy);
+  ctx.lineTo(x0 + w, fy + drawH);
+  ctx.lineTo(x0, fy + drawH);
+  ctx.closePath();
+  ctx.clip();
+
+  const bh = drawH / L;
+  for (let i = 0; i < L; i++) {
+    const layerNo = L - i;
+    ctx.fillStyle = LEDGER_COLORS[(layerNo - 1) % 4];
+    ctx.fillRect(x0 - 2, fy + i * bh, w + skew + 4, bh + .6);
+  }
+
+  const shade = ctx.createLinearGradient(x0, fy, x0 + w, fy);
+  shade.addColorStop(0, 'rgba(0,0,0,.18)');
+  shade.addColorStop(.45, 'rgba(255,255,255,.04)');
+  shade.addColorStop(1, 'rgba(0,0,0,.28)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(x0, fy, w + skew, drawH);
+
+  ctx.strokeStyle = 'rgba(20,12,9,.24)';
+  for (let i = 1; i < L; i++) {
+    const y = fy + i * bh;
+    ctx.beginPath(); ctx.moveTo(x0, y + .5); ctx.lineTo(x0 + w + skew, y + .5); ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(239,230,215,.18)';
+  ctx.strokeRect(x0 + .5, fy + .5, w - 1, drawH - 1);
+
+  const bandY = fy + drawH - ((m.layerAt - 1) + .5) * bh;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(195,160,106,.85)';
+  ctx.lineWidth = 1;
+  const frac = clamp((bandY - fy) / drawH, 0, 1);
+  const leftEdge = x0 + skew * (1 - frac);
+  ctx.strokeRect(leftEdge, bandY - bh / 2, w, bh);
+  ctx.restore();
+
+  const gy = fy + drawH * progress;
+  const gFrac = progress;
+  const gl = x0 + skew * (1 - gFrac);
+  line(gl, gy, gl + w, gy, 'rgba(239,230,215,.75)', [3, 3]);
+  const cutLabel = `磨面 · 第 ${m.layerAt} 层`;
+  ctx.save();
+  ctx.font = '9.5px "Microsoft YaHei",sans-serif';
+  const clw = ctx.measureText(cutLabel).width;
+  ctx.fillStyle = 'rgba(16,11,8,.84)';
+  ctx.fillRect(gl + w - 4 - clw - 6, gy - 17, clw + 8, 15);
+  ctx.restore();
+  label(cutLabel, gl + w - 4, gy - 6, { align: 'right', color: COL.ink, font: '9.5px "Microsoft YaHei",sans-serif' });
+
+  if (S.ui.burned) {
+    ctx.save();
+    ctx.fillStyle = '#2b1e16';
+    ctx.beginPath();
+    const bx = x0 + w * .18, bw = w * .5;
+    ctx.moveTo(bx, gy);
+    for (let i = 0; i <= 10; i++) {
+      ctx.lineTo(bx + bw / 10 * i, gy + (i % 2 ? 7 : 2));
+    }
+    ctx.lineTo(bx + bw, gy - 4);
+    ctx.lineTo(bx, gy - 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    label('末层磨穿 · 见胎', x0 + w * .18, gy + 20, { color: '#e08a68', font: '9.5px "Microsoft YaHei",sans-serif' });
+  }
+
+  const stepLbl = Math.max(1, Math.ceil(L / 12));
+  for (let i = 0; i < L; i += stepLbl) {
+    const layerNo = L - i;
+    const y = fy + i * bh + bh / 2 + 3;
+    const left = x0 + skew * (1 - (i + .5) / L);
+    label(String(layerNo), left - 7, y, { align: 'right', color: 'rgba(239,230,215,.45)', font: '9px Consolas,monospace' });
+  }
+
+  label(`斜磨面 · 1 / sin ${angle}°`, x0 + skew, fy - 16, { color: 'rgba(239,230,215,.55)', font: '10.5px "Microsoft YaHei",sans-serif' });
+  label(`${L} 层 × ${t.toFixed(3)} mm = ${m.T.toFixed(2)} mm`, x0 + w, fy - 16, { align: 'right', color: 'rgba(239,230,215,.4)', font: '9.5px "Microsoft YaHei",sans-serif' });
+
+  const scaleBarY = fy + drawH + 18;
+  const oneMm = pxPerMm;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(239,230,215,.35)';
+  ctx.beginPath();
+  ctx.moveTo(x0, scaleBarY + .5);
+  ctx.lineTo(x0 + Math.max(4, oneMm), scaleBarY + .5);
+  ctx.stroke();
+  ctx.restore();
+  label('1 mm', x0 + Math.max(4, oneMm) + 6, scaleBarY + 3, { color: COL.faint, font: '9px Consolas,monospace' });
+  label(`层带 ${m.w.toFixed(2)} mm`, x0 + w, scaleBarY + 3, { align: 'right', color: m.readable > .62 ? COL.gold : '#d88a68', font: '9.5px "Microsoft YaHei",sans-serif' });
+
+  if (!wide) return;
+
+  const rx = x0 + w + skew + 38;
+  const rw = CW - rx - 24;
+  if (rw < 130) return;
+  const rows = Math.min(7, L);
+  const start = clamp(m.layerAt - 3, 1, Math.max(1, L - rows + 1));
+
+  label('层序账本', rx, fy - 4, { color: COL.ink, font: '11px "Microsoft YaHei",sans-serif' });
+  line(rx, fy + 6, rx + rw, fy + 6, 'rgba(239,230,215,.14)');
+
+  for (let k = 0; k < rows; k++) {
+    const n = start + k;
+    const date = layerDate(n);
+    const color = LEDGER_COLORS[(n - 1) % 4];
+    const name = LEDGER_NAMES[(n - 1) % 4];
+    const y = fy + 26 + k * 37;
+    const active = n === m.layerAt;
+    if (active) {
+      ctx.fillStyle = 'rgba(195,160,106,.09)';
+      ctx.fillRect(rx - 4, y - 13, rw + 8, 31);
+    }
+    ctx.fillStyle = color;
+    ctx.fillRect(rx, y - 7, 5, 5);
+    label(`L.${String(n).padStart(2, '0')}`, rx + 12, y, { color: active ? COL.ink : COL.muted, font: '10px Consolas,monospace' });
+    label(date, rx + 52, y, { color: COL.faint, font: '9.5px Consolas,monospace' });
+    label(`${name} · 髹涂 / 阴干 24h`, rx + 88, y, { color: active ? COL.ink : COL.faint, font: '9.5px "Microsoft YaHei",sans-serif' });
+  }
+
+  label('层号即记录编号；磨到哪层，读哪条。', rx, fy + 26 + rows * 37, { color: COL.faint, font: '9px "Microsoft YaHei",sans-serif' });
+}
+
+/* ————————————————————————————————
+   失误演示
+———————————————————————————————— */
+function failAction () {
+  if (S.mode === 'shell') {
+    const m = shellM();
+    const idx = Math.floor(Math.random() * m.N);
+    const cost = Math.round(m.repairMin);
+    anim = {
+      type: 'crack', idx, t0: performance.now(), dur: 950,
+      onEnd: () => {
+        S.ui.repaired.add(idx);
+        S.ui.mark = { i: idx, t0: performance.now() };
+        addLog('shell', `第 ${fmtInt(idx + 1)} 片崩口 0.2 mm`,
+          S.shell.aged ? '换片、做旧、磨平；新片藏进画面' : '换片、未做旧；色差留在画面',
+          `${cost} 分钟`, cost);
+      }
+    };
+    requestDraw();
+  } else if (S.mode === 'carve') {
+    const m = carveM();
+    anim = {
+      type: 'blade', t0: performance.now(), dur: 1000,
+      onEnd: () => {
+        S.ui.failed = true;
+        addLog('carve', m.margin > 0 ? `一刀过深，越过余量 ${m.margin.toFixed(2)} mm` : '一刀到底，见胎',
+          `见胎；补漆 ${m.repairLayers} 层、每层 24 h，刀路无法复原`,
+          `${m.repairLayers} 天`, m.repairLayers * 1440);
+      }
+    };
+    requestDraw();
+  } else {
+    S.ledger.progress = 1;
+    S.ui.burned = true;
+    const m = ledgerM();
+    addLog('ledger', '末层磨穿，见胎',
+      `${(m.T).toFixed(2)} mm、${S.ledger.L} 层工夫一次作废；记录无法补写`,
+      `${S.ledger.L} 天`, S.ledger.L * 1440);
+    const inp = $('#in-progress', controlsEl);
+    if (inp) {
+      inp.value = 100;
+      inp.style.setProperty('--p', '100%');
+      const c = cfg.find(x => x.key === 'progress');
+      if (c) {
+        $('#out-progress', controlsEl).textContent = fmtVal(c, 100);
+        $('#note-progress', controlsEl).textContent = c.note();
+      }
+    }
+    renderAll();
+  }
+}
+
+/* ————————————————————————————————
+   汇总渲染
+———————————————————————————————— */
+function renderAll () {
+  renderReadouts();
+  renderCaption();
+  renderTable();
+  renderLog();
+  requestDraw();
+  syncHashSoon();
+}
+
+/* ————————————————————————————————
+   模式切换 / 事件
+———————————————————————————————— */
+function setMode (mode) {
+  if (!S[mode] || S.mode === mode) return;
+  anim = null;
+  S.mode = mode;
+  S.ui.mark = null;
+  $$('.mode').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === mode)));
+  canvas.setAttribute('aria-label', {
+    shell: '贝片拼合与剖面示意',
+    carve: '漆层与刀路剖面示意',
+    ledger: '斜磨面层带与层序账本示意'
+  }[mode]);
+  buildControls();
+  renderAll();
+}
+
+$$('.mode').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+$('#fail-btn').addEventListener('click', failAction);
+
+$('#reset-btn').addEventListener('click', () => {
+  S.ui.repaired.clear();
+  S.ui.failed = false;
+  S.ui.burned = false;
+  S.ui.mark = null;
+  S.ui.logs[S.mode] = [];
+  S.ui.totals[S.mode] = 0;
+  if (S.mode === 'ledger') {
+    S.ledger.progress = 0.45;
+    buildControls();
+  }
+  renderAll();
+});
+
+wrap.addEventListener('pointermove', e => {
+  const r = wrap.getBoundingClientRect();
+  sheen.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+  sheen.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+});
+wrap.addEventListener('pointerleave', () => {
+  sheen.style.setProperty('--mx', '50%');
+  sheen.style.setProperty('--my', '40%');
+});
+
+function toast (msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => t.classList.remove('on'), 1800);
+}
+
+$('#copy-btn').addEventListener('click', async () => {
+  syncHash();
+  try {
+    await navigator.clipboard.writeText(location.href);
+    toast('链接已复制，带着当前参数');
+  } catch (e) {
+    toast('复制失败，可直接从地址栏复制');
+  }
+});
+
+/* ————————————————————————————————
+   地址栏状态
+———————————————————————————————— */
+function syncHash () {
+  const q = new URLSearchParams();
+  q.set('m', S.mode);
+  Object.entries(S[S.mode]).forEach(([k, v]) => {
+    q.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
+  });
+  try { history.replaceState(null, '', '#' + q.toString()); } catch (e) {}
+}
+
+function syncHashSoon () {
+  clearTimeout(hashTimer);
+  hashTimer = setTimeout(syncHash, 220);
+}
+
+function readHash () {
+  const raw = location.hash.replace(/^#/, '');
+  if (!raw) return;
+  let q;
+  try { q = new URLSearchParams(raw); } catch (e) { return; }
+  const m = q.get('m');
+  if (m && S[m]) S.mode = m;
+
+  const mode = S.mode;
+  Object.keys(S[mode]).forEach(k => {
+    if (!q.has(k)) return;
+    const raw = q.get(k);
+    if (typeof S[mode][k] === 'boolean') {
+      S[mode][k] = raw === '1';
+    } else {
+      const v = parseFloat(raw);
+      if (Number.isFinite(v)) {
+        const b = BOUNDS[mode][k];
+        S[mode][k] = b ? clamp(v, b[0], b[1]) : v;
+      }
+    }
+  });
+}
+
+/* ————————————————————————————————
+   启动
+———————————————————————————————— */
+readHash();
+$$('.mode').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === S.mode)));
+buildControls();
+renderAll();
+fit();
+window.addEventListener('resize', fit);
+if (window.ResizeObserver) new ResizeObserver(fit).observe(wrap);
+})();
+</script>
+</body>
+</html>
